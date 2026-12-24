@@ -69,58 +69,115 @@ public final class EventBuilder {
         // immune to later
         // changes to the builder or input collection. Why should validation happen at
         // the boundary?
-        if (type != null
-                && format != null
-                && title != null && title.trim().length() > 0 && title.length() <= 120
-                && organizer != null && organizer.length() > 0 && organizer.length() <= 100
-                && startsAt != null
-                && capacity > 0 && capacity <= 10_000) {
-            if (basePrice != null) {
-                if (basePrice.signum() < 0 || basePrice.compareTo(MAX_BASE_PRICE) > 0 || basePrice.scale() > 2) {
-                    throw CampusException.invalid("A1-BU-01",
-                            "basePrice is invalid");
-                }
-            } else {
-                basePrice = BigDecimal.ZERO;
-            }
-            if (location != null && location.length() > 150) {
-                throw CampusException.invalid("A1-BU-01",
-                        "location exceeds 150 characters");
-            }
-            if (location == null || location.length() == 0) {
-                switch (format) {
-                    case ONLINE:
-                        location = "Virtual campus";
-                        break;
-                    case PHYSICAL:
-                        location = "Main campus";
-                        break;
-                    default:
-                        break;
-                }
-            }
-            if (description != null && description.length() > 1_000) {
-                throw CampusException.invalid("A1-BU-01",
-                        "description exceeds 1000 characters");
-            }
-            if (description == null) {
-                description = "";
-            }
-            if (tags != null) {
-                tags = tags.stream()
-                        .filter(tag -> tag != null)
-                        .map(tag -> tag.trim())
-                        .filter(tag -> tag.length() > 0 && tag.length() <= 32)
-                        .distinct()
-                        .limit(8)
-                        .toList();
-            } else {
-                tags = List.of();
-            }
-
-            return new EventConfig(type, format, title.trim(), organizer, startsAt, capacity,
-                    basePrice, location, description, tags);
+        if (type != null && format != null && startsAt != null) {
+            return new EventConfig(
+                    type,
+                    format,
+                    validateStringField(title, 120, null),
+                    validateStringField(organizer, 100, null),
+                    startsAt,
+                    validateCapacity(capacity),
+                    validateBasePrice(basePrice),
+                    validateLocation(location),
+                    validateStringField(description, 1_000, ""),
+                    validateTags(tags));
         }
         throw CampusException.incomplete("A1-BU-01");
+    }
+
+    /**
+     * Returns a validated capacity value according to the specified constraints.
+     *
+     * @param capacity The capacity value to validate.
+     * @return The validated capacity value.
+     * @throws CampusException If the capacity is invalid.
+     */
+    private int validateCapacity(int capacity) throws CampusException {
+        if (capacity < 1 || capacity > 10_000) {
+            throw CampusException.invalid("A1-BU-01",
+                    "capacity is invalid");
+        }
+        return capacity;
+    }
+
+    /**
+     * Returns a validated base price value according to the specified constraints.
+     *
+     * @param basePrice The base price value to validate.
+     * @return The validated base price value.
+     * @throws CampusException If the base price is invalid.
+     */
+    private BigDecimal validateBasePrice(BigDecimal basePrice) throws CampusException {
+        if (basePrice == null) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+        if (basePrice.signum() < 0 || basePrice.compareTo(MAX_BASE_PRICE) > 0 || basePrice.scale() > 2) {
+            throw CampusException.invalid("A1-BU-01",
+                    "basePrice is invalid");
+        }
+        return basePrice;
+    }
+
+    /**
+     * Returns a validated location value according to the specified constraints.
+     *
+     * @param location The location value to validate.
+     * @return The validated location value.
+     * @throws CampusException If the location is invalid.
+     */
+    private String validateLocation(String location) throws CampusException {
+        String defaultLocation = switch (format) {
+            case ONLINE -> "Virtual campus";
+            case PHYSICAL -> "Main campus";
+            default -> "Unknown location";
+        };
+        return validateStringField(location, 150, defaultLocation);
+    }
+
+    /**
+     * Returns a validated list of tags according to the specified constraints.
+     *
+     * @param tags The list of tags to validate.
+     * @return The validated list of tags.
+     * @throws CampusException If the list of tags is invalid.
+     */
+    private List<String> validateTags(List<String> tags) throws CampusException {
+        if (tags == null) {
+            return List.of();
+        }
+        return tags.stream()
+                .filter(tag -> tag != null)
+                .map(tag -> tag.trim())
+                .filter(tag -> tag.length() > 0 && tag.length() <= 32)
+                .distinct()
+                .limit(8)
+                .toList();
+    }
+
+    /**
+     * Returns a validated string field according to the specified maximum length
+     * and default value.
+     *
+     * @param field        The string field to validate.
+     * @param maxLength    The maximum allowed length for the field.
+     * @param defaultValue The default value to use if the field is null. If
+     *                     defaultValue is null, the field is considered required.
+     * @return The validated string field.
+     * @throws CampusException If the field is invalid or required but null.
+     */
+    private String validateStringField(String field, int maxLength, String defaultValue) throws CampusException {
+        if (field == null) {
+            if (defaultValue != null) {
+                return defaultValue;
+            } else {
+                throw CampusException.incomplete("A1-BU-01");
+            }
+        }
+        String trimmedTitle = field.trim();
+        if (trimmedTitle.length() == 0 || trimmedTitle.length() > 120) {
+            throw CampusException.invalid("A1-BU-01",
+                    field + " has invalid length");
+        }
+        return field.trim();
     }
 }
